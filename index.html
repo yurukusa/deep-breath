@@ -222,6 +222,65 @@ function loop(now) {
 }
 
 requestAnimationFrame(loop);
+
+// Ambient sound - soft wind-like tone that follows breathing
+let audioCtx = null;
+let gainNode = null;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  // White noise filtered to soft wind
+  const bufferSize = audioCtx.sampleRate * 2;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = (Math.random() * 2 - 1) * 0.3;
+  }
+
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = buffer;
+  noise.loop = true;
+
+  // Bandpass filter for wind-like sound
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = 300;
+  filter.Q.value = 0.5;
+
+  gainNode = audioCtx.createGain();
+  gainNode.gain.value = 0;
+
+  noise.connect(filter);
+  filter.connect(gainNode);
+  gainNode.connect(audioCtx.destination);
+  noise.start();
+}
+
+// Modulate volume with breathing
+function updateAudio(breath) {
+  if (!gainNode) return;
+  const target = breath * 0.08;
+  gainNode.gain.setTargetAtTime(target, audioCtx.currentTime, 0.3);
+}
+
+// Hook into the existing start function
+const origStart = start;
+start = function() {
+  initAudio();
+  origStart();
+};
+
+// Hook into loop to update audio
+const origLoop = loop;
+loop = function(now) {
+  if (started && gainNode) {
+    const t = now - startTime;
+    updateAudio(getBreathAmount(t));
+  }
+  origLoop(now);
+};
 </script>
 </body>
 </html>
